@@ -75,9 +75,9 @@ module SharedLinksHelper
     name ? t('shared.links.live.embed_title', name: name) : link.name
   end
 
-  # Link-preview description, with the end time when the link expires.
+  # Link-preview description: the end time when the link expires, else nil.
   def live_share_embed_description(link)
-    return t('shared.links.live.embed_description') unless link.expires_at
+    return unless link.expires_at
 
     zone = Time.find_zone(link.user&.timezone_iana) || Time.zone
     ends = link.expires_at.in_time_zone(zone)
