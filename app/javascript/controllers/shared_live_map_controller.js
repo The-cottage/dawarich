@@ -359,7 +359,7 @@ export default class extends Controller {
     } else if (state === "hidden") {
       line = s.hidden
     } else if (this.lastSeenTs != null) {
-      line = this.interpolate(s.lastSeen, {
+      line = this.interpolate(state === "live" ? s.updated : s.lastSeen, {
         relative: this.relativeTime(this.lastSeenTs),
       })
       if (state === "live" && this.accuracy != null) {

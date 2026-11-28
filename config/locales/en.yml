@@ -1958,18 +1958,19 @@ en:
         live: "● Live"
         connecting: Connecting…
         status_live: Live
-        status_stale: Not live
+        status_stale: Offline
         status_waiting: Waiting
-        status_hidden: Hidden
+        status_hidden: Private
         status_ended: Ended
+        updated: Updated %{relative}
         last_seen: Last seen %{relative}
         just_now: just now
-        accuracy: "±%{distance}"
-        waiting: No location yet. This page updates on its own.
-        stale_hint: Location is shown again when it next updates.
-        stale_marker_hint: Showing the last known position.
-        hidden: Location hidden for now.
-        ended: This live share has ended.
+        accuracy: "within %{distance}"
+        waiting: No location yet. It'll appear here by itself.
+        stale_hint: The map picks up again when their phone checks in.
+        stale_marker_hint: Showing where they were last seen.
+        hidden: Their location is private right now.
+        ended: This share has ended.
         reconnecting: Reconnecting…
         recenter: Follow
       missing_resource:
