@@ -28,12 +28,12 @@ class Points::LiveBroadcaster
       broadcast_family(user, result) if family
     end
 
-    broadcast_live_shares(user, active_live) if active_live.any?
+    broadcast_live_shares(user, active_live, payloads_by_timestamp) if active_live.any?
   end
 
   private
 
-  def broadcast_live_shares(user, shares)
+  def broadcast_live_shares(user, shares, payloads_by_timestamp)
     latest = upserted_results.max_by { |r| r['timestamp'].to_i }
     return if latest.nil?
 
@@ -41,7 +41,8 @@ class Points::LiveBroadcaster
       user,
       lat: latest['latitude'],
       lon: latest['longitude'],
-      timestamp: latest['timestamp']
+      timestamp: latest['timestamp'],
+      accuracy: payloads_by_timestamp.dig(latest['timestamp'].to_i, :accuracy)
     ).call
 
     shares.each { |share| SharedLocationChannel.broadcast_to(share, point) }

@@ -2,17 +2,21 @@
 
 module SharedLinks
   class LivePoint
-    def initialize(user, lat:, lon:, timestamp:)
+    def initialize(user, lat:, lon:, timestamp:, accuracy: nil)
       @user = user
       @lat = lat
       @lon = lon
       @timestamp = timestamp
+      @accuracy = accuracy
     end
 
+    # acc (horizontal accuracy in metres) is included only when known.
     def call
       return { masked: true } if inside_privacy_zone?
 
-      { lat: @lat.to_f, lon: @lon.to_f, ts: @timestamp.to_i }
+      point = { lat: @lat.to_f, lon: @lon.to_f, ts: @timestamp.to_i }
+      point[:acc] = @accuracy.to_i if @accuracy.to_i.positive?
+      point
     end
 
     private

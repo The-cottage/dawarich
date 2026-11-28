@@ -11,6 +11,16 @@ RSpec.describe SharedLinks::LivePoint do
       expect(result).to eq(lat: 60.0, lon: 10.0, ts: 1_700_000_000)
     end
 
+    it 'adds acc when the accuracy is known' do
+      result = described_class.new(user, lat: 60.0, lon: 10.0, timestamp: 1, accuracy: 12).call
+      expect(result).to eq(lat: 60.0, lon: 10.0, ts: 1, acc: 12)
+    end
+
+    it 'leaves acc out when the accuracy is zero or missing' do
+      result = described_class.new(user, lat: 60.0, lon: 10.0, timestamp: 1, accuracy: 0).call
+      expect(result).to eq(lat: 60.0, lon: 10.0, ts: 1)
+    end
+
     context 'with a privacy zone around (52.0, 13.0) of radius 500m' do
       let(:home) { create(:place, user: user, latitude: 52.0, longitude: 13.0) }
       let(:tag) { create(:tag, user: user, privacy_radius_meters: 500) }

@@ -155,6 +155,13 @@ RSpec.describe 'Api::V1::Shared::Points', type: :request do
       expect(body.first[1]).to be_within(0.0001).of(61.0)
     end
 
+    it 'appends the accuracy in metres when the point has one' do
+      create(:point, user: owner, timestamp: 1.minute.ago.to_i, latitude: 61.0, longitude: 11.0, accuracy: 14)
+
+      get "/api/v1/shared/#{link.id}/points"
+      expect(JSON.parse(response.body).first[3]).to eq(14)
+    end
+
     it 'returns [] when the latest point is older than the freshness threshold' do
       create(:point, user: owner, timestamp: 30.minutes.ago.to_i, latitude: 60.0, longitude: 10.0)
 

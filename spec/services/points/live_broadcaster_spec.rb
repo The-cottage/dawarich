@@ -246,6 +246,16 @@ RSpec.describe Points::LiveBroadcaster do
         described_class.new(user.id, multi, payloads).call
       end
 
+      it "includes the latest point's accuracy when its payload has one" do
+        with_accuracy = [payloads.first.merge(accuracy: 9)]
+
+        expect(SharedLocationChannel).to receive(:broadcast_to).with(
+          live_share, { lat: 52.52, lon: 13.405, ts: 1_700_000_000, acc: 9 }
+        )
+
+        described_class.new(user.id, upserted_results, with_accuracy).call
+      end
+
       it 'masks a live point inside a privacy zone' do
         home = create(:place, user: user, latitude: 52.52, longitude: 13.405)
         tag = create(:tag, user: user, privacy_radius_meters: 500)

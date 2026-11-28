@@ -35,24 +35,26 @@ module Api
           outside_privacy_zones(points)
         end
 
-        # Current-position-only: the user's latest fresh point, privacy-masked.
+        # Current-position-only: the user's latest fresh point, privacy-masked,
+        # as [lon, lat, ts] plus accuracy in metres when the point has one.
         # Returns [] when there is no point, it is stale (user offline), or it
         # falls inside a privacy zone.
         def live_points
           row = link.user.points.not_anomaly.order(timestamp: :desc).limit(1).pick(
             Arel.sql('ST_X(lonlat::geometry)'),
             Arel.sql('ST_Y(lonlat::geometry)'),
-            :timestamp
+            :timestamp,
+            :accuracy
           )
           return [] if row.nil?
 
-          lon, lat, ts = row
+          lon, lat, ts, accuracy = row
           return [] if Time.current.to_i - ts.to_i > LIVE_FRESHNESS_SECONDS
 
-          point = SharedLinks::LivePoint.new(link.user, lat: lat, lon: lon, timestamp: ts).call
+          point = SharedLinks::LivePoint.new(link.user, lat: lat, lon: lon, timestamp: ts, accuracy: accuracy).call
           return [] if point[:masked]
 
-          [[point[:lon], point[:lat], point[:ts]]]
+          [[point[:lon], point[:lat], point[:ts], point[:acc]].compact]
         end
 
         def scoped_points
