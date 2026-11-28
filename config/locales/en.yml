@@ -1973,6 +1973,9 @@ en:
         ended: This share has ended.
         reconnecting: Reconnecting…
         recenter: Follow
+        embed_title: "%{name}'s live location"
+        embed_description: Where they are right now, updating live.
+        embed_description_until: Where they are right now, updating live until %{time}.
       missing_resource:
         this_share_is_no_longer_available: This share is no longer available
         the_original_content_was_removed_by_the_owner: The original content was removed by the owner.

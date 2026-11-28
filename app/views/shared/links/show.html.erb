@@ -1,11 +1,23 @@
-<% content_for(:title, t('.name_shared_on_dawarich', name: @link.name)) %>
-
-<% content_for :head do %>
-  <meta property="og:type" content="article">
-  <meta property="og:title" content="<%= @link.name %>">
-  <meta property="og:description" content="<%= t('.shared_from_dawarich') %>">
-  <meta property="og:image" content="<%= image_url('og_default.png') %>">
-  <meta name="twitter:card" content="summary_large_image">
+<% if @link.live? %>
+  <%# No image and no position in the preview: a chat app caches it long after the link ends. %>
+  <% content_for(:title, live_share_embed_title(@link)) %>
+  <% content_for :head do %>
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="<%= live_share_embed_title(@link) %>">
+    <meta property="og:description" content="<%= live_share_embed_description(@link) %>">
+    <meta name="description" content="<%= live_share_embed_description(@link) %>">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#2563eb">
+  <% end %>
+<% else %>
+  <% content_for(:title, t('.name_shared_on_dawarich', name: @link.name)) %>
+  <% content_for :head do %>
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="<%= @link.name %>">
+    <meta property="og:description" content="<%= t('.shared_from_dawarich') %>">
+    <meta property="og:image" content="<%= image_url('og_default.png') %>">
+    <meta name="twitter:card" content="summary_large_image">
+  <% end %>
 <% end %>
 
 <% if @resource.nil? && SharedLink::RESOURCE_TYPES_REQUIRING_ID.include?(@link.resource_type) %>

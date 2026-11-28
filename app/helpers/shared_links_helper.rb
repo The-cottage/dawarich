@@ -68,6 +68,23 @@ module SharedLinksHelper
     name.presence || link.name
   end
 
+  # Link-preview title: "Jae's live location" when the owner has a name set,
+  # otherwise the link name.
+  def live_share_embed_title(link)
+    name = [link.user&.first_name, link.user&.last_name].filter_map { |part| part.to_s.strip.presence }.first
+    name ? t('shared.links.live.embed_title', name: name) : link.name
+  end
+
+  # Link-preview description, with the end time when the link expires.
+  def live_share_embed_description(link)
+    return t('shared.links.live.embed_description') unless link.expires_at
+
+    zone = Time.find_zone(link.user&.timezone_iana) || Time.zone
+    ends = link.expires_at.in_time_zone(zone)
+    at = ends.to_date == Time.current.in_time_zone(zone).to_date ? ends.strftime('%H:%M') : ends.strftime('%-d %b, %H:%M')
+    t('shared.links.live.embed_description_until', time: at)
+  end
+
   # Epoch seconds of the owner's latest point, for the "last seen" line when the
   # position itself is too old for the live points API to return. nil when there
   # is no point or the latest one is inside a privacy zone, so a masked fix does
