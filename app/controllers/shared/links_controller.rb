@@ -11,7 +11,7 @@ class Shared::LinksController < ApplicationController
   def show
     @link.touch_access!
     @resource = @link.resource
-    render :show, layout: @link.live? ? 'shared_live' : viewer_layout
+    render :show, layout: viewer_layout
   end
 
   def unlock
@@ -28,7 +28,9 @@ class Shared::LinksController < ApplicationController
   private
 
   def viewer_layout
-    @link&.family_only? ? 'application' : 'shared'
+    return 'application' if @link&.family_only?
+
+    @link&.live? ? 'shared_live' : 'shared'
   end
 
   def load_link
@@ -40,7 +42,7 @@ class Shared::LinksController < ApplicationController
 
     @link = nil
 
-    render 'shared/links/not_found', status: :not_found, layout: 'shared'
+    render 'shared/links/not_found', status: :not_found, layout: 'shared_live'
   end
 
   def verify_phrase

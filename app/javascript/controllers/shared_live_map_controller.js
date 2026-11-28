@@ -15,8 +15,6 @@ const DARK_QUERY = "(prefers-color-scheme: dark)"
 const TICK_MS = 15_000
 const MOVE_MS = 1_000
 const FOLLOW_ZOOM = 15
-const DAWARICH_CREDIT =
-  '<a href="https://dawarich.app" target="_blank" rel="noopener">Dawarich</a>'
 const ROUTE_COLORS = { light: "#2563eb", dark: "#60a5fa" }
 
 export default class extends Controller {
@@ -80,10 +78,7 @@ export default class extends Controller {
       style,
       center: [0, 20],
       zoom: 1,
-      attributionControl: {
-        compact: false,
-        customAttribution: DAWARICH_CREDIT,
-      },
+      attributionControl: { compact: false },
     })
     this.map.addControl(
       new maplibregl.NavigationControl({ showCompass: false }),

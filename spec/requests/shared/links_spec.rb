@@ -21,6 +21,14 @@ RSpec.describe 'Shared::Links', type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
+    it 'renders the 404 as a bare dead page, without the marketing layout' do
+      link = create(:shared_link, :expired)
+      get "/s/#{link.id}"
+      expect(response.body).to include('<h1>This link has ended.</h1>')
+      expect(response.body).to include('class="live-share"')
+      expect(response.body).not_to include('Dawarich Cloud')
+    end
+
     it 'sets X-Robots-Tag header on the 404 response' do
       get '/s/00000000-0000-0000-0000-000000000000'
       expect(response.headers['X-Robots-Tag']).to include('noindex')

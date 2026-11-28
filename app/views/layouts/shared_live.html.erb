@@ -10,10 +10,10 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2efe9">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1d21">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title><%= content_for?(:title) ? yield(:title) : t('layouts.shared.shared_on_dawarich') %></title>
+  <title><%= yield(:title) %></title>
   <%= csrf_meta_tags %>
   <%= csp_meta_tag %>
-  <%= render 'application/favicon' %>
+  <link rel="icon" href="data:,">
   <%= stylesheet_link_tag "inter-font", "data-turbo-track": "reload" %>
   <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
   <%= javascript_translations %>

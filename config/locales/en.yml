@@ -2002,15 +2002,11 @@ en:
         this_share_type_is_no_longer_supported: This share type is no longer supported
         the_link_may_have_been_created_by_a_newer_or: The link may have been created by a newer or older version of Dawarich.
       not_found:
-        this_shared_link_is_no_longer_available: This shared link is no longer available
-        the_owner_may_have_revoked_the_link_or_it_may: The owner may have revoked the link or it may have expired.
-        not_found_dawarich: Not found — Dawarich
+        title: Link ended
+        ended: This link has ended.
       phrase_prompt:
-        enter_the_magic_phrase: Enter the magic phrase
-        this_shared_link_is_protected_ask_the_owner_for_the: This shared link is protected. Ask the owner for the phrase.
-        magic_phrase: magic phrase
+        title: Enter the phrase
         unlock: Unlock
-        enter_phrase_dawarich: Enter phrase — Dawarich
       show:
         name_shared_on_dawarich: "%{name} — Shared on Dawarich"
         shared_from_dawarich: Shared from Dawarich
