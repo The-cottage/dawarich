@@ -1957,6 +1957,21 @@ en:
       live:
         live: "● Live"
         connecting: Connecting…
+        status_live: Live
+        status_stale: Not live
+        status_waiting: Waiting
+        status_hidden: Hidden
+        status_ended: Ended
+        last_seen: Last seen %{relative}
+        just_now: just now
+        accuracy: "±%{distance}"
+        waiting: No location yet. This page updates on its own.
+        stale_hint: Location is shown again when it next updates.
+        stale_marker_hint: Showing the last known position.
+        hidden: Location hidden for now.
+        ended: This live share has ended.
+        reconnecting: Reconnecting…
+        recenter: Follow
       missing_resource:
         this_share_is_no_longer_available: This share is no longer available
         the_original_content_was_removed_by_the_owner: The original content was removed by the owner.

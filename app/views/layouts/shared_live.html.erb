@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<%# Full-screen layout for public live-location links (/s/:id with resource_type live).
+    Other share types keep the `shared` layout. %>
+<html lang="<%= I18n.locale %>" class="live-share-root">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2efe9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1d21">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title><%= content_for?(:title) ? yield(:title) : t('layouts.shared.shared_on_dawarich') %></title>
+  <%= csrf_meta_tags %>
+  <%= csp_meta_tag %>
+  <%= render 'application/favicon' %>
+  <%= stylesheet_link_tag "inter-font", "data-turbo-track": "reload" %>
+  <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
+  <%= javascript_translations %>
+  <%= javascript_importmap_tags %>
+  <%= yield :head %>
+</head>
+<body class="live-share">
+  <%= yield %>
+</body>
+</html>

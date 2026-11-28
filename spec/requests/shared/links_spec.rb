@@ -158,6 +158,43 @@ RSpec.describe 'Shared::Links', type: :request do
       expect(response.body).to include(link.id)
       expect(response.body).not_to include(link.unlock_token.to_s) if link.unlock_token
     end
+
+    it 'renders full-screen without the Cloud call to action or marketing footer' do
+      get "/s/#{link.id}"
+      expect(response.body).to include('class="live-share"')
+      expect(response.body).not_to include('utm_campaign=cloud')
+      expect(response.body).not_to include('<footer')
+    end
+
+    it "names the owner but never shows the owner's email" do
+      owner.update!(first_name: 'Ada', last_name: 'Lovelace')
+      get "/s/#{link.id}"
+      expect(response.body).to include('Ada Lovelace')
+      expect(response.body).not_to include(owner.email)
+    end
+
+    it 'falls back to the link name when the owner has no name' do
+      get "/s/#{link.id}"
+      expect(response.body).to include('<h1 class="live-share__name">Live location</h1>')
+      expect(response.body).not_to include(owner.email)
+    end
+
+    it 'hands the page the time of a stale fix so it can say when they were last seen' do
+      ts = 40.minutes.ago.to_i
+      create(:point, user: owner, timestamp: ts, latitude: 51.5, longitude: -0.1)
+      get "/s/#{link.id}"
+      expect(response.body).to include(%(data-shared-live-map-last-seen-value="#{ts}"))
+    end
+
+    it 'does not reveal when a fix inside a privacy zone was recorded' do
+      create(:point, user: owner, timestamp: 1.minute.ago.to_i, latitude: 52.0, longitude: 13.0)
+      home = create(:place, user: owner, latitude: 52.0, longitude: 13.0)
+      tag = create(:tag, user: owner, privacy_radius_meters: 500)
+      create(:tagging, tag: tag, taggable: home)
+
+      get "/s/#{link.id}"
+      expect(response.body).to include('data-shared-live-map-last-seen-value=""')
+    end
   end
 
   describe 'dispatch for a resource_type without a partial' do

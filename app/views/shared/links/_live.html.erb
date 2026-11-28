@@ -1,16 +1,44 @@
-<section class="container mx-auto px-4 py-6"
-         data-controller="shared-live-map"
-         data-shared-live-map-link-id-value="<%= link.id %>"
-         data-shared-live-map-show-route-value="<%= ActiveModel::Type::Boolean.new.cast(link.settings['show_route']) %>">
-  <div class="flex items-center gap-3 mb-2">
-    <h1 class="text-3xl font-bold"><%= link.name %></h1>
-    <span class="badge badge-error gap-1"><%= t('.live') %></span>
-  </div>
-  <p data-shared-live-map-target="status" class="text-base-content/70"><%= t('.connecting') %></p>
-  <p data-shared-live-map-target="lastSeen" class="text-sm text-base-content/50 mb-4"></p>
+<%
+  person = live_share_person_name(link)
+  strings = {
+    statusLive: t('.status_live'),
+    statusStale: t('.status_stale'),
+    statusWaiting: t('.status_waiting'),
+    statusHidden: t('.status_hidden'),
+    statusEnded: t('.status_ended'),
+    connecting: t('.connecting'),
+    lastSeen: t('.last_seen', relative: '%{relative}'),
+    justNow: t('.just_now'),
+    accuracy: t('.accuracy', distance: '%{distance}'),
+    waiting: t('.waiting'),
+    staleHint: t('.stale_hint'),
+    staleMarkerHint: t('.stale_marker_hint'),
+    hidden: t('.hidden'),
+    ended: t('.ended'),
+    reconnecting: t('.reconnecting')
+  }
+%>
+<div class="live-share__page"
+     data-controller="shared-live-map"
+     data-shared-live-map-link-id-value="<%= link.id %>"
+     data-shared-live-map-show-route-value="<%= ActiveModel::Type::Boolean.new.cast(link.settings['show_route']) %>"
+     data-shared-live-map-last-seen-value="<%= live_share_last_seen_at(link) %>"
+     data-shared-live-map-stale-after-value="<%= Api::V1::Shared::PointsController::LIVE_FRESHNESS_SECONDS %>"
+     data-shared-live-map-strings-value="<%= strings.to_json %>"
+     data-state="connecting">
+  <div id="shared-live-map" class="live-share__map" data-shared-live-map-target="map"></div>
 
-  <div id="shared-live-map"
-       data-shared-live-map-target="map"
-       style="height: 60vh; min-height: 400px;"
-       class="rounded-lg overflow-hidden bg-base-200 my-6"></div>
-</section>
+  <section class="live-share__card" aria-live="polite">
+    <div class="live-share__avatar" aria-hidden="true"><%= person.strip.first.to_s.upcase %></div>
+    <div class="live-share__text">
+      <div class="live-share__title-row">
+        <h1 class="live-share__name"><%= person %></h1>
+        <span class="live-share__pill" data-shared-live-map-target="pill"><%= t('.status_waiting') %></span>
+      </div>
+      <p class="live-share__line" data-shared-live-map-target="line"><%= t('.connecting') %></p>
+      <p class="live-share__hint" data-shared-live-map-target="hint" hidden></p>
+    </div>
+    <button type="button" class="live-share__follow" data-shared-live-map-target="follow"
+            data-action="shared-live-map#follow" hidden><%= t('.recenter') %></button>
+  </section>
+</div>

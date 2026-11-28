@@ -59,4 +59,26 @@ module SharedLinksHelper
     }.to_query
     "#{PUBLIC_SHARE_CTA_BASE}#{path}?#{utm}"
   end
+
+  # Name shown on a public live-location page. Uses the owner's first and last
+  # name when set, otherwise the link name: User#display_name falls back to the
+  # email address, which must not appear on a public page.
+  def live_share_person_name(link)
+    name = [link.user&.first_name, link.user&.last_name].filter_map { |part| part.to_s.strip.presence }.join(' ')
+    name.presence || link.name
+  end
+
+  # Epoch seconds of the owner's latest point, for the "last seen" line when the
+  # position itself is too old for the live points API to return. nil when there
+  # is no point or the latest one is inside a privacy zone, so a masked fix does
+  # not reveal when it was recorded.
+  def live_share_last_seen_at(link)
+    lon, lat, ts = link.user.points.not_anomaly.order(timestamp: :desc).limit(1).pick(
+      Arel.sql('ST_X(lonlat::geometry)'), Arel.sql('ST_Y(lonlat::geometry)'), :timestamp
+    )
+    return if ts.nil?
+    return if SharedLinks::LivePoint.new(link.user, lat: lat, lon: lon, timestamp: ts).call[:masked]
+
+    ts.to_i
+  end
 end

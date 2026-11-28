@@ -1,0 +1,337 @@
+/*
+ * Public live-location page: layouts/shared_live + shared/links/_live.
+ * application.css pulls in every stylesheet here, so every rule is scoped
+ * under .live-share.
+ */
+
+.live-share {
+  --ls-surface: rgba(255, 255, 255, 0.94);
+  --ls-text: #1a1a1a;
+  --ls-muted: #5b6270;
+  --ls-border: rgba(15, 23, 42, 0.08);
+  --ls-shadow:
+    0 8px 28px rgba(15, 23, 42, 0.18), 0 1px 3px rgba(15, 23, 42, 0.12);
+  --ls-accent: #2563eb;
+  --ls-live: #16a34a;
+  --ls-live-bg: rgba(22, 163, 74, 0.12);
+  --ls-stale: #b45309;
+  --ls-stale-bg: rgba(217, 119, 6, 0.14);
+  --ls-idle: #6b7280;
+  --ls-idle-bg: rgba(107, 114, 128, 0.14);
+  --ls-marker: #2563eb;
+  --ls-marker-stale: #9ca3af;
+  --ls-gap: 12px;
+  --ls-safe-top: env(safe-area-inset-top, 0px);
+  --ls-safe-right: env(safe-area-inset-right, 0px);
+  --ls-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ls-safe-left: env(safe-area-inset-left, 0px);
+
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #f2efe9;
+  color: var(--ls-text);
+  font-family:
+    "Inter var", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  .live-share {
+    --ls-surface: rgba(30, 32, 37, 0.94);
+    --ls-text: #f1f2f4;
+    --ls-muted: #a3a9b5;
+    --ls-border: rgba(255, 255, 255, 0.08);
+    --ls-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4);
+    --ls-accent: #60a5fa;
+    --ls-live: #4ade80;
+    --ls-live-bg: rgba(74, 222, 128, 0.14);
+    --ls-stale: #fbbf24;
+    --ls-stale-bg: rgba(251, 191, 36, 0.14);
+    --ls-idle: #9ca3af;
+    --ls-idle-bg: rgba(156, 163, 175, 0.16);
+    --ls-marker: #3b82f6;
+    --ls-marker-stale: #6b7280;
+
+    background: #1b1d21;
+  }
+}
+
+.live-share__page {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.live-share__map {
+  position: absolute;
+  inset: 0;
+}
+
+/* --- status card ------------------------------------------------------- */
+
+.live-share__card {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--ls-gap) + var(--ls-safe-left));
+  right: calc(var(--ls-gap) + var(--ls-safe-right));
+  /* sits above the one-line attribution bar */
+  bottom: calc(var(--ls-safe-bottom) + 30px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--ls-border);
+  border-radius: 18px;
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+}
+
+.live-share__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ls-marker);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.live-share__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.live-share__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-share__name {
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-share__pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 7px;
+  border-radius: 999px;
+  background: var(--ls-idle-bg);
+  color: var(--ls-idle);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.live-share__pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.live-share__line,
+.live-share__hint {
+  margin: 2px 0 0;
+  color: var(--ls-muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.live-share__line {
+  font-variant-numeric: tabular-nums;
+}
+
+.live-share__hint {
+  font-size: 13px;
+}
+
+.live-share__follow {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ls-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.live-share__follow:focus-visible {
+  outline: 3px solid var(--ls-accent);
+  outline-offset: 2px;
+}
+
+.live-share [data-state="live"] .live-share__pill {
+  background: var(--ls-live-bg);
+  color: var(--ls-live);
+}
+
+.live-share [data-state="live"] .live-share__pill::before {
+  animation: live-share-blink 2s ease-in-out infinite;
+}
+
+.live-share [data-state="stale"] .live-share__pill {
+  background: var(--ls-stale-bg);
+  color: var(--ls-stale);
+}
+
+.live-share [data-state="stale"] .live-share__hint {
+  color: var(--ls-stale);
+}
+
+.live-share [data-state="stale"] .live-share__avatar,
+.live-share [data-state="ended"] .live-share__avatar,
+.live-share [data-state="hidden"] .live-share__avatar {
+  background: var(--ls-marker-stale);
+}
+
+/* --- marker (plain CSS circles) ---------------------------------------- */
+
+.live-share__marker {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+}
+
+.live-share__marker-dot {
+  position: absolute;
+  inset: 0;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--ls-marker);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+  transition: background-color 0.4s;
+}
+
+.live-share__marker-pulse {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: var(--ls-marker);
+  opacity: 0;
+  animation: live-share-pulse 2.4s ease-out infinite;
+}
+
+.live-share [data-state="stale"] .live-share__marker-dot {
+  background: var(--ls-marker-stale);
+}
+
+.live-share [data-state="stale"] .live-share__marker-pulse {
+  display: none;
+}
+
+@keyframes live-share-pulse {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+@keyframes live-share-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-share__marker-pulse,
+  .live-share [data-state="live"] .live-share__pill::before {
+    animation: none;
+  }
+}
+
+/* --- MapLibre chrome ---------------------------------------------------- */
+
+.live-share .maplibregl-ctrl-top-right {
+  top: var(--ls-safe-top);
+  right: var(--ls-safe-right);
+}
+
+.live-share .maplibregl-ctrl-bottom-right {
+  right: var(--ls-safe-right);
+  bottom: var(--ls-safe-bottom);
+}
+
+.live-share .maplibregl-ctrl-bottom-left {
+  left: var(--ls-safe-left);
+  bottom: var(--ls-safe-bottom);
+}
+
+.live-share .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: 0 var(--ls-gap) 6px 0;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--ls-surface);
+  color: var(--ls-muted);
+  font-size: 11px;
+}
+
+.live-share .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+/* Touch screens pinch to zoom; the buttons only help with a mouse. */
+@media (hover: none) and (pointer: coarse) {
+  .live-share .maplibregl-ctrl-top-right {
+    display: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .live-share .maplibregl-ctrl-group {
+    background: var(--ls-surface);
+  }
+
+  .live-share .maplibregl-ctrl-group button + button {
+    border-top-color: var(--ls-border);
+  }
+
+  .live-share .maplibregl-ctrl button .maplibregl-ctrl-icon {
+    filter: invert(1);
+  }
+}
+
+/* --- wider screens: card moves to the top left -------------------------- */
+
+@media (min-width: 640px) {
+  .live-share {
+    --ls-gap: 16px;
+  }
+
+  .live-share__card {
+    top: calc(var(--ls-gap) + var(--ls-safe-top));
+    right: auto;
+    bottom: auto;
+    width: 360px;
+  }
+}

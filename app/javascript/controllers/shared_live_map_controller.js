@@ -1,80 +1,153 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
-import { translate } from "i18n"
 import * as maplibregl from "maplibre-gl"
-import { RecentPointLayer } from "maps_maplibre/layers/recent_point_layer"
 import { getMapStyle } from "maps_maplibre/utils/style_manager"
+
+// Public live-location page (/s/:id for a live share). Full-screen map with
+// one marker and a status card. States, shown on the root as data-state:
+//   connecting – nothing loaded yet
+//   live       – a fix newer than staleAfter seconds
+//   stale      – the last fix is older than that (marker greyed if we have one)
+//   waiting    – no position available yet
+//   hidden     – the owner is inside a privacy zone
+//   ended      – the share was revoked
+const DARK_QUERY = "(prefers-color-scheme: dark)"
+const TICK_MS = 15_000
+const MOVE_MS = 1_000
+const FOLLOW_ZOOM = 15
+const DAWARICH_CREDIT =
+  '<a href="https://dawarich.app" target="_blank" rel="noopener">Dawarich</a>'
+const ROUTE_COLORS = { light: "#2563eb", dark: "#60a5fa" }
 
 export default class extends Controller {
   static values = {
     linkId: String,
     showRoute: Boolean,
+    lastSeen: Number,
+    staleAfter: { type: Number, default: 900 },
+    strings: Object,
   }
 
-  static targets = ["map", "status", "lastSeen"]
+  static targets = ["map", "pill", "line", "hint", "follow"]
 
   connect() {
+    this.state = "connecting"
+    this.following = true
+    this.lastSeenTs = this.lastSeenValue || null
+    this.accuracy = null
+    this.routeCoords = []
+    this.darkQuery = window.matchMedia(DARK_QUERY)
+    this.onSchemeChange = () => this.applyScheme()
+    this.darkQuery.addEventListener("change", this.onSchemeChange)
+    this.onVisibility = () => {
+      if (document.visibilityState === "visible") this.refresh()
+    }
+    document.addEventListener("visibilitychange", this.onVisibility)
+    this.render()
     this.initializeMap()
   }
 
+  disconnect() {
+    this.darkQuery?.removeEventListener("change", this.onSchemeChange)
+    document.removeEventListener("visibilitychange", this.onVisibility)
+    if (this.ticker) clearInterval(this.ticker)
+    this.ticker = null
+    if (this.markerRAF) cancelAnimationFrame(this.markerRAF)
+    this.markerRAF = null
+    this.subscription?.unsubscribe()
+    this.subscription = null
+    this.consumer?.disconnect()
+    this.consumer = null
+    this.marker?.remove()
+    this.marker = null
+    this.map?.remove()
+    this.map = null
+  }
+
+  // --- map -----------------------------------------------------------------
+
+  get scheme() {
+    return this.darkQuery.matches ? "dark" : "light"
+  }
+
   async initializeMap() {
-    const style = await getMapStyle("light")
+    this.currentScheme = this.scheme
+    const style = await getMapStyle(this.currentScheme)
+    if (!this.element.isConnected) return
 
     this.map = new maplibregl.Map({
       container: this.mapTarget,
       style,
-      center: [0, 0],
+      center: [0, 20],
       zoom: 1,
-      attributionControl: { compact: true },
-      interactive: true,
+      attributionControl: {
+        compact: false,
+        customAttribution: DAWARICH_CREDIT,
+      },
     })
-
     this.map.addControl(
       new maplibregl.NavigationControl({ showCompass: false }),
       "top-right",
     )
 
-    this.map.on("load", () => {
-      this.recentLayer = new RecentPointLayer(this.map)
-      this.recentLayer.add()
-      if (this.showRouteValue) this.initRoute()
-      this.loadInitialPoint()
+    // Fires for the first style and again after every theme switch, which
+    // replaces the whole style and drops any layer added on top of it.
+    this.map.on("style.load", () => this.addRouteLayer())
+    this.map.on("dragstart", (e) => {
+      if (!e.originalEvent) return
+      this.following = false
+      this.renderFollow()
+    })
+    this.map.once("load", () => {
+      if (this.showRouteValue) this.loadRoute()
+      this.refresh()
       this.subscribe()
+      this.ticker = setInterval(() => this.tick(), TICK_MS)
     })
   }
 
-  disconnect() {
-    this.stopRelativeTicker()
-    if (this.markerRAF) {
-      cancelAnimationFrame(this.markerRAF)
-      this.markerRAF = null
-    }
-    if (this.subscription) {
-      this.subscription.unsubscribe()
-      this.subscription = null
-    }
-    if (this.consumer) {
-      this.consumer.disconnect()
-      this.consumer = null
-    }
-    if (this.map) {
-      this.map.remove()
-      this.map = null
+  async applyScheme() {
+    if (!this.map || this.scheme === this.currentScheme) return
+    this.currentScheme = this.scheme
+    const style = await getMapStyle(this.currentScheme)
+    this.map?.setStyle(style, { diff: false })
+  }
+
+  follow() {
+    this.following = true
+    this.renderFollow()
+    if (this.markerPos) {
+      this.map.easeTo({
+        center: this.markerPos,
+        zoom: Math.max(this.map.getZoom(), FOLLOW_ZOOM),
+      })
     }
   }
 
-  async loadInitialPoint() {
-    const res = await fetch(`/api/v1/shared/${this.linkIdValue}/points`)
-    if (!res.ok) return
-    const points = await res.json()
-    if (!points.length) {
-      this.setStatus(translate("live_share.location_unknown"))
+  // --- data ----------------------------------------------------------------
+
+  async refresh() {
+    let rows
+    try {
+      const res = await fetch(`/api/v1/shared/${this.linkIdValue}/points`, {
+        cache: "no-store",
+      })
+      if (!res.ok) return
+      rows = await res.json()
+    } catch (_error) {
       return
     }
-    const [lon, lat, ts] = points[0]
-    this.setStatus("")
-    this.placeMarker(lon, lat, ts)
-    this.setLastSeen(ts)
+    if (!this.map || this.state === "ended") return
+
+    if (rows.length) {
+      const [lon, lat, ts, acc] = rows[0]
+      this.showFix(lon, lat, ts, acc)
+    } else if (this.marker || this.isStale()) {
+      // The API hides fixes older than staleAfter; keep what we have, greyed.
+      this.setState("stale")
+    } else if (this.state !== "hidden") {
+      this.setState("waiting")
+    }
   }
 
   subscribe() {
@@ -84,6 +157,17 @@ export default class extends Controller {
     this.subscription = this.consumer.subscriptions.create(
       { channel: "SharedLocationChannel", share_id: this.linkIdValue },
       {
+        connected: () => {
+          const wasOffline = this.offline
+          this.offline = false
+          this.render()
+          // Messages sent while the socket was down are gone; catch up.
+          if (wasOffline) this.refresh()
+        },
+        disconnected: () => {
+          this.offline = true
+          this.render()
+        },
         received: (data) => this.handleMessage(data),
       },
     )
@@ -91,100 +175,78 @@ export default class extends Controller {
 
   handleMessage(data) {
     if (data.revoked) {
-      this.setStatus(translate("live_share.ended"))
-      this.hideMarker()
-      if (this.subscription) this.subscription.unsubscribe()
+      this.removeMarker()
+      this.setState("ended")
+      this.subscription?.unsubscribe()
       return
     }
     if (data.masked) {
-      this.setStatus(translate("live_share.location_hidden"))
-      this.hideMarker()
+      this.removeMarker()
+      this.lastSeenTs = null
+      this.setState("hidden")
       return
     }
     if (data.lon != null && data.lat != null) {
-      this.setStatus("")
-      this.placeMarker(data.lon, data.lat, data.ts)
-      this.setLastSeen(data.ts)
-      if (this.showRouteValue) this.appendToRoute(data.lon, data.lat)
+      this.showFix(data.lon, data.lat, data.ts, data.acc)
+      this.appendToRoute(data.lon, data.lat)
     }
   }
 
-  async initRoute() {
-    this.routeCoords = []
-    this.map.addSource("live-route-source", {
-      type: "geojson",
-      data: this.routeFeature(),
-    })
-    this.map.addLayer(
-      {
-        id: "live-route",
-        type: "line",
-        source: "live-route-source",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": "#6366F1",
-          "line-width": 3,
-          "line-opacity": 0.8,
-        },
-      },
-      "recent-point-pulse",
-    )
-    const res = await fetch(`/api/v1/shared/${this.linkIdValue}/route`)
-    if (!res.ok) return
-    const points = await res.json()
-    this.routeCoords = points.map(([lon, lat]) => [lon, lat])
-    this.renderRoute()
+  showFix(lon, lat, ts, acc) {
+    if (ts != null) this.lastSeenTs = Number(ts)
+    this.accuracy = acc != null && Number(acc) > 0 ? Number(acc) : null
+    this.moveMarker(Number(lon), Number(lat))
+    this.setState(this.isStale() ? "stale" : "live")
   }
 
-  appendToRoute(lon, lat) {
-    if (!this.routeCoords) return
-    const last = this.routeCoords[this.routeCoords.length - 1]
-    if (last && last[0] === lon && last[1] === lat) return
-    this.routeCoords.push([lon, lat])
-    this.renderRoute()
+  isStale() {
+    if (this.lastSeenTs == null) return false
+    return Date.now() / 1000 - this.lastSeenTs > this.staleAfterValue
   }
 
-  renderRoute() {
-    const src = this.map.getSource("live-route-source")
-    if (src) src.setData(this.routeFeature())
+  tick() {
+    if (this.state === "live" && this.isStale()) this.setState("stale")
+    else this.render()
   }
 
-  routeFeature() {
-    return {
-      type: "Feature",
-      geometry: { type: "LineString", coordinates: this.routeCoords || [] },
+  // --- marker --------------------------------------------------------------
+
+  moveMarker(lon, lat) {
+    if (!this.marker) {
+      const el = document.createElement("div")
+      el.className = "live-share__marker"
+      el.innerHTML =
+        '<span class="live-share__marker-pulse"></span><span class="live-share__marker-dot"></span>'
+      this.marker = new maplibregl.Marker({ element: el, anchor: "center" })
+        .setLngLat([lon, lat])
+        .addTo(this.map)
+      this.markerPos = [lon, lat]
+      this.map.jumpTo({
+        center: [lon, lat],
+        zoom: Math.max(this.map.getZoom(), FOLLOW_ZOOM),
+      })
+      return
     }
-  }
 
-  placeMarker(lon, lat, ts) {
-    this.updateTimeLabel(lon, lat, ts)
-    this.animateMarkerTo(lon, lat)
-    this.map.easeTo({
-      center: [lon, lat],
-      zoom: Math.max(this.map.getZoom(), 13),
-      duration: this.markerAnimDuration,
-      easing: (t) => t,
-    })
-  }
-
-  animateMarkerTo(lon, lat) {
-    const now = performance.now()
-    const interval = this.lastMarkerUpdate ? now - this.lastMarkerUpdate : 0
-    this.lastMarkerUpdate = now
-    this.markerAnimDuration =
-      interval > 0 ? Math.min(2500, Math.max(300, interval)) : 0
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+    const duration = reduceMotion || document.hidden ? 0 : MOVE_MS
     this.markerAnim = {
-      from: this.markerPos || [lon, lat],
+      from: this.markerPos,
       to: [lon, lat],
-      start: now,
-      duration: this.markerAnimDuration,
+      start: performance.now(),
+      duration,
     }
-    if (!this.markerRAF) this.tickMarker()
+    if (!this.markerRAF) this.stepMarker()
+    if (this.following) {
+      this.map.easeTo({ center: [lon, lat], duration, easing: easeInOut })
+    }
   }
 
-  tickMarker() {
+  stepMarker() {
     const anim = this.markerAnim
-    if (!anim) {
+    if (!anim || !this.marker) {
       this.markerRAF = null
       return
     }
@@ -192,93 +254,174 @@ export default class extends Controller {
       anim.duration > 0
         ? Math.min(1, (performance.now() - anim.start) / anim.duration)
         : 1
-    const lon = anim.from[0] + (anim.to[0] - anim.from[0]) * t
-    const lat = anim.from[1] + (anim.to[1] - anim.from[1]) * t
-    this.markerPos = [lon, lat]
-    if (this.recentLayer) this.recentLayer.updateRecentPoint(lon, lat)
-    if (this.timeLabel) this.timeLabel.setLngLat([lon, lat])
+    const k = easeInOut(t)
+    this.markerPos = [
+      anim.from[0] + (anim.to[0] - anim.from[0]) * k,
+      anim.from[1] + (anim.to[1] - anim.from[1]) * k,
+    ]
+    this.marker.setLngLat(this.markerPos)
     if (t < 1) {
-      this.markerRAF = requestAnimationFrame(() => this.tickMarker())
+      this.markerRAF = requestAnimationFrame(() => this.stepMarker())
     } else {
-      this.markerPos = anim.to
       this.markerAnim = null
       this.markerRAF = null
     }
   }
 
-  updateTimeLabel(lon, lat, ts) {
-    if (ts == null) return
-    const label = new Date(Number(ts) * 1000).toLocaleTimeString()
-    if (!this.timeLabel) {
-      const el = document.createElement("div")
-      el.style.cssText =
-        "padding:2px 6px;border-radius:6px;background:rgba(255,255,255,0.9);color:#1f2937;font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.25);pointer-events:none;"
-      this.timeLabel = new maplibregl.Marker({
-        element: el,
-        anchor: "top",
-        offset: [0, 16],
-      })
-        .setLngLat(this.markerPos || [lon, lat])
-        .addTo(this.map)
-    }
-    this.timeLabel.getElement().textContent = label
+  removeMarker() {
+    this.marker?.remove()
+    this.marker = null
+    this.markerPos = null
+    this.markerAnim = null
   }
 
-  hideMarker() {
-    if (this.recentLayer) this.recentLayer.clear()
-    if (this.timeLabel) {
-      this.timeLabel.remove()
-      this.timeLabel = null
+  // --- route (link setting "show route") -----------------------------------
+
+  async loadRoute() {
+    try {
+      const res = await fetch(`/api/v1/shared/${this.linkIdValue}/route`)
+      if (!res.ok) return
+      const rows = await res.json()
+      this.routeCoords = rows.map(([lon, lat]) => [lon, lat])
+      this.renderRoute()
+    } catch (_error) {
+      // The route is decoration; the marker still works without it.
     }
   }
 
-  setStatus(text) {
-    if (this.hasStatusTarget) this.statusTarget.textContent = text
-  }
-
-  setLastSeen(ts) {
-    if (!this.hasLastSeenTarget) return
-    if (ts == null) {
-      this.lastSeenTarget.textContent = ""
-      this.lastSeenTs = null
-      this.stopRelativeTicker()
-      return
-    }
-    this.lastSeenTs = Number(ts)
-    this.renderLastSeen()
-    this.startRelativeTicker()
-  }
-
-  renderLastSeen() {
-    if (!this.hasLastSeenTarget || this.lastSeenTs == null) return
-    const seenAt = new Date(this.lastSeenTs * 1000)
-    this.lastSeenTarget.textContent = translate("live_share.last_seen", {
-      date: seenAt.toLocaleString(document.documentElement.lang || undefined),
-      relative: this.relativeTime(this.lastSeenTs),
+  addRouteLayer() {
+    if (!this.showRouteValue || this.map.getSource("live-route-source")) return
+    this.map.addSource("live-route-source", {
+      type: "geojson",
+      data: this.routeFeature(),
+    })
+    this.map.addLayer({
+      id: "live-route",
+      type: "line",
+      source: "live-route-source",
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": ROUTE_COLORS[this.currentScheme],
+        "line-width": 4,
+        "line-opacity": 0.75,
+      },
     })
   }
 
-  relativeTime(ts) {
-    const diff = Math.floor(Date.now() / 1000) - Number(ts)
-    const rtf = new Intl.RelativeTimeFormat(
-      document.documentElement.lang || undefined,
-      { numeric: "always" },
+  appendToRoute(lon, lat) {
+    if (!this.showRouteValue) return
+    const last = this.routeCoords[this.routeCoords.length - 1]
+    if (last && last[0] === lon && last[1] === lat) return
+    this.routeCoords.push([lon, lat])
+    this.renderRoute()
+  }
+
+  renderRoute() {
+    this.map?.getSource("live-route-source")?.setData(this.routeFeature())
+  }
+
+  routeFeature() {
+    return {
+      type: "Feature",
+      properties: {},
+      geometry: { type: "LineString", coordinates: this.routeCoords },
+    }
+  }
+
+  // --- card ----------------------------------------------------------------
+
+  setState(state) {
+    this.state = state
+    this.render()
+  }
+
+  render() {
+    const s = this.stringsValue
+    const state = this.state
+    this.element.dataset.state = state
+
+    const pill = {
+      connecting: s.statusWaiting,
+      live: s.statusLive,
+      stale: s.statusStale,
+      waiting: s.statusWaiting,
+      hidden: s.statusHidden,
+      ended: s.statusEnded,
+    }[state]
+    this.pillTarget.textContent = pill
+
+    let line
+    let hint = ""
+    if (state === "connecting") {
+      line = s.connecting
+    } else if (state === "ended") {
+      line = s.ended
+    } else if (state === "hidden") {
+      line = s.hidden
+    } else if (this.lastSeenTs != null) {
+      line = this.interpolate(s.lastSeen, {
+        relative: this.relativeTime(this.lastSeenTs),
+      })
+      if (state === "live" && this.accuracy != null) {
+        line += ` · ${this.interpolate(s.accuracy, { distance: this.formatDistance(this.accuracy) })}`
+      }
+      if (state === "stale") {
+        hint = this.marker ? s.staleMarkerHint : s.staleHint
+      }
+    } else {
+      line = s.waiting
+    }
+    if (this.offline && state !== "ended") hint = s.reconnecting
+
+    this.lineTarget.textContent = line
+    if (this.lastSeenTs != null && state !== "ended" && state !== "hidden") {
+      this.lineTarget.title = new Date(this.lastSeenTs * 1000).toLocaleString(
+        this.locale,
+      )
+    } else {
+      this.lineTarget.removeAttribute("title")
+    }
+    this.hintTarget.textContent = hint
+    this.hintTarget.hidden = !hint
+    this.renderFollow()
+  }
+
+  renderFollow() {
+    this.followTarget.hidden =
+      this.following || !this.marker || this.state === "ended"
+  }
+
+  get locale() {
+    return document.documentElement.lang || undefined
+  }
+
+  interpolate(template, values) {
+    return String(template || "").replace(
+      /%\{([^}]+)\}/g,
+      (_m, name) => values[name] ?? "",
     )
-    if (diff < 60) return rtf.format(-diff, "second")
+  }
+
+  relativeTime(ts) {
+    const diff = Math.max(0, Math.floor(Date.now() / 1000 - ts))
+    if (diff < 60) return this.stringsValue.justNow
+    const rtf = new Intl.RelativeTimeFormat(this.locale, { numeric: "auto" })
     if (diff < 3600) return rtf.format(-Math.floor(diff / 60), "minute")
     if (diff < 86400) return rtf.format(-Math.floor(diff / 3600), "hour")
     return rtf.format(-Math.floor(diff / 86400), "day")
   }
 
-  startRelativeTicker() {
-    if (this.relativeTicker) return
-    this.relativeTicker = setInterval(() => this.renderLastSeen(), 1000)
+  formatDistance(meters) {
+    const km = meters >= 1000
+    return new Intl.NumberFormat(this.locale, {
+      style: "unit",
+      unit: km ? "kilometer" : "meter",
+      unitDisplay: "short",
+      maximumFractionDigits: km ? 1 : 0,
+    }).format(km ? meters / 1000 : meters)
   }
+}
 
-  stopRelativeTicker() {
-    if (this.relativeTicker) {
-      clearInterval(this.relativeTicker)
-      this.relativeTicker = null
-    }
-  }
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
 }

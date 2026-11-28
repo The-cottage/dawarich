@@ -11,7 +11,7 @@ class Shared::LinksController < ApplicationController
   def show
     @link.touch_access!
     @resource = @link.resource
-    render :show
+    render :show, layout: @link.live? ? 'shared_live' : viewer_layout
   end
 
   def unlock
